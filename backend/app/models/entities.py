@@ -113,6 +113,8 @@ class LoanApplication(TimestampMixin, Base):
                              order_by="GeneratedContract.id")
     events = relationship("WorkflowEvent", back_populates="application", cascade="all, delete-orphan",
                           order_by="WorkflowEvent.id")
+    exceptions = relationship("CreditException", cascade="all, delete-orphan", order_by="CreditException.id")
+    emails = relationship("ApplicationEmail", cascade="all, delete-orphan", order_by="ApplicationEmail.id")
 
 
 class WorkflowEvent(Base):
@@ -151,6 +153,75 @@ class ApplicationDocument(Base):
     created_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
 
     application = relationship("LoanApplication", back_populates="documents")
+
+
+class CreditException(TimestampMixin, Base):
+    """A policy exception requested by the credit analyst and decided by the exception authority (the CCO)."""
+
+    __tablename__ = "credit_exceptions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("loan_applications.id", ondelete="CASCADE"), index=True)
+    rule_code: Mapped[str | None] = mapped_column(String(60), index=True)
+    category: Mapped[str] = mapped_column(String(30), default="POLICY")  # POLICY | PRICING | DOCUMENTATION | OTHER
+    severity: Mapped[str | None] = mapped_column(String(10))  # HARD | SOFT (from the rule)
+    title: Mapped[str] = mapped_column(String(300))
+    policy_requirement: Mapped[str | None] = mapped_column(String(300))
+    actual_value: Mapped[str | None] = mapped_column(String(200))
+    justification: Mapped[str] = mapped_column(Text)
+    mitigants: Mapped[str | None] = mapped_column(Text)
+    supporting_email_ids: Mapped[list] = mapped_column(JSONType, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="PENDING", index=True)  # PENDING|APPROVED|REJECTED|WITHDRAWN
+    requested_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    requested_by_name: Mapped[str | None] = mapped_column(String(200))
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    decided_by_name: Mapped[str | None] = mapped_column(String(200))
+    decided_at: Mapped[datetime | None] = mapped_column(TZDateTime)
+    decision_notes: Mapped[str | None] = mapped_column(Text)
+    decision_conditions: Mapped[list] = mapped_column(JSONType, default=list)
+
+
+class ApplicationEmail(Base):
+    """E-mail correspondence the analyst embeds into the credit study."""
+
+    __tablename__ = "application_emails"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("loan_applications.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(String(20), default="PASTED")  # EML | MSG | PASTED
+    subject: Mapped[str] = mapped_column(String(500), default="")
+    sender: Mapped[str | None] = mapped_column(String(500))
+    recipients: Mapped[str | None] = mapped_column(Text)
+    cc: Mapped[str | None] = mapped_column(Text)
+    sent_at: Mapped[datetime | None] = mapped_column(TZDateTime)
+    body_text: Mapped[str] = mapped_column(Text, default="")
+    analyst_note: Mapped[str | None] = mapped_column(Text)
+    include_in_study: Mapped[bool] = mapped_column(Boolean, default=True)
+    document_id: Mapped[int | None] = mapped_column(ForeignKey("application_documents.id", ondelete="SET NULL"))
+    attachments: Mapped[list] = mapped_column(JSONType, default=list)  # [{filename, document_id, size_bytes}]
+    added_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    added_by_name: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
+
+
+class LoanPerformance(Base):
+    """Latest repayment status of an executed loan, as reported by the core banking system."""
+
+    __tablename__ = "loan_performance"
+
+    application_id: Mapped[int] = mapped_column(ForeignKey("loan_applications.id", ondelete="CASCADE"),
+                                                primary_key=True)
+    loan_account_number: Mapped[str] = mapped_column(String(60), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="CURRENT")  # CURRENT | PAST_DUE | CLOSED | WRITTEN_OFF
+    days_past_due: Mapped[int] = mapped_column(Integer, default=0, index=True)
+    outstanding_balance: Mapped[float] = mapped_column(Float, default=0)
+    overdue_amount: Mapped[float] = mapped_column(Float, default=0)
+    installments_overdue: Mapped[int] = mapped_column(Integer, default=0)
+    last_payment_date: Mapped[date | None] = mapped_column(Date)
+    next_due_date: Mapped[date | None] = mapped_column(Date)
+    as_of: Mapped[date | None] = mapped_column(Date)
+    source: Mapped[str | None] = mapped_column(String(60))
+    updated_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow, onupdate=utcnow)
 
 
 class ContractTemplate(TimestampMixin, Base):

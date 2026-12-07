@@ -15,6 +15,7 @@ import ProductEditor from "./pages/ProductEditor";
 import Templates from "./pages/Templates";
 import Knowledge from "./pages/Knowledge";
 import Account from "./pages/Account";
+import Reports from "./pages/Reports";
 import UsersPage from "./pages/admin/Users";
 import Integrations from "./pages/admin/Integrations";
 import Agents from "./pages/admin/Agents";
@@ -45,6 +46,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/products/:id" element={<ProductEditor />} />
             <Route path="/templates" element={<Templates />} />
             <Route path="/knowledge" element={<Knowledge />} />
+            <Route path="/reports" element={<Reports />} />
             <Route path="/account" element={<Account />} />
             <Route path="/admin/users" element={<UsersPage />} />
             <Route path="/admin/integrations" element={<Integrations />} />

@@ -25,6 +25,20 @@ def pdf(text: str) -> bytes:
     return buf.getvalue()
 
 
+def eml(subject: str, sender: str, body: str, attachment: str | None = None) -> bytes:
+    from email.message import EmailMessage
+    from email.utils import format_datetime
+    from datetime import datetime, timedelta, timezone
+
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = subject, sender, "Credit Analyst <analyst@yourbank.example>"
+    msg["Date"] = format_datetime(datetime.now(timezone.utc) - timedelta(hours=5))
+    msg.set_content(body)
+    if attachment:
+        msg.add_attachment(pdf(attachment), maintype="application", subtype="pdf", filename=f"{attachment.lower().replace(' ', '_')}.pdf")
+    return msg.as_bytes()
+
+
 def person(name, nid, dob, employer, title, salary, start, amount, tenor, purpose, *, transfer=True, obligations=0,
            cards=0, marital="MARRIED", city="Capital", emp="PUBLIC_SECTOR"):
     return {
@@ -83,7 +97,27 @@ class Demo:
                 self.upload(who, app["id"], d["code"])
         return app
 
-    def to_stage(self, who, product, data, stage, terms=None, conditions=None):
+    def add_email(self, aid, subject, sender, body, note=None, attachment=None):
+        r = self.c.post(f"/applications/{aid}/emails/upload", headers=self.h("analyst"), data={"analyst_note": note or ""},
+                        files={"file": (f"{subject[:40]}.eml", eml(subject, sender, body, attachment), "message/rfc822")})
+        r.raise_for_status()
+        return r.json()
+
+    def request_exceptions(self, aid, terms, justification, email_ids=()):
+        ex = self.c.get(f"/applications/{aid}/exceptions", params=terms, headers=self.h("analyst")).json()
+        out = []
+        for s in ex["suggestions"]:
+            if s["severity"] != "HARD":
+                continue
+            r = self.c.post(f"/applications/{aid}/exceptions", headers=self.h("analyst"), json={
+                **s, "justification": justification, "mitigants": "Salary assignment and life insurance assigned to the bank",
+                "supporting_email_ids": list(email_ids)})
+            r.raise_for_status()
+            out.append(r.json())
+        return out
+
+    def to_stage(self, who, product, data, stage, terms=None, conditions=None, emails=(), exception_note=None,
+                 decide_exceptions=True, decline=None, disbursed_days_ago=0):
         app = self.create(who, product, data)
         aid = app["id"]
         if stage == "DRAFT":
@@ -97,15 +131,30 @@ class Demo:
         if stage == "UNDER_ANALYSIS":
             return app
         ov = app["ai_overview"] or {}
+        terms = terms or {"amount": data["loan"]["amount"], "tenor_months": data["loan"]["tenor_months"],
+                          "interest_rate": app["metrics"]["interest_rate"]}
+        email_ids = [self.add_email(aid, *e)["id"] for e in emails]
+        exceptions = self.request_exceptions(aid, terms, exception_note, email_ids) if exception_note else []
+        if stage == "UNDER_ANALYSIS_WITH_STUDY":
+            return self.wait("analyst", aid)
+        if decline:
+            app = self.act("analyst", aid, "recommend", {
+                "recommendation": "DECLINE", "comments": decline, "proposed_terms": terms, "ai_agreement": "AGREE"})
+            approver = {"CHIEF_CREDIT_OFFICER": "cco", "HEAD_OF_CREDIT": "hoc"}[app["approver_role"]]
+            return self.act(approver, aid, "decline", {"notes": decline})
         app = self.act("analyst", aid, "recommend", {
             "recommendation": "APPROVE_WITH_CONDITIONS",
             "comments": "Stable employment and repayment capacity within the DBR limit. Bureau record is clean; "
                         "the conditions below mitigate the residual risks identified in the AI overview.",
-            "proposed_terms": terms or {"amount": data["loan"]["amount"], "tenor_months": data["loan"]["tenor_months"],
-                                        "interest_rate": app["metrics"]["interest_rate"]},
+            "proposed_terms": terms,
             "conditions": conditions or (ov.get("suggested_conditions") or [])[:3], "ai_agreement": "AGREE"})
+        if decide_exceptions:
+            for e in exceptions:
+                self.c.post(f"/applications/{aid}/exceptions/{e['id']}/decision", headers=self.h("cco"), json={
+                    "decision": "APPROVED", "notes": "Accepted given length of service and the salary assignment.",
+                    "conditions": ["Life insurance policy assigned to the bank before disbursement"]}).raise_for_status()
         if stage == "PENDING_APPROVAL":
-            return app
+            return self.wait("analyst", aid)
         approver = {"CHIEF_CREDIT_OFFICER": "cco", "HEAD_OF_CREDIT": "hoc"}[app["approver_role"]]
         app = self.act(approver, aid, "approve", {"notes": "Approved as recommended."})
         if stage == "CONTRACT_PREPARATION":
@@ -125,7 +174,10 @@ class Demo:
         app = self.act("qc", aid, "qc_clear", {"notes": "File complete."})
         if stage == "PENDING_EXECUTION":
             return app
-        return self.act("ops", aid, "execute", {"notes": "Disbursed to salary account."})
+        from datetime import date, timedelta
+
+        return self.act("ops", aid, "execute", {"notes": "Disbursed to salary account.",
+                                               "disbursement_date": (date.today() - timedelta(days=disbursed_days_ago)).isoformat()})
 
 
 def main():
@@ -143,8 +195,32 @@ def main():
         ("rm", "PL-STD", person("Maya Odeh", "900100217", "1995-03-30", "Global Relief NGO", "Program Officer", 2100, "2020-02-01", 9000, 36, "Medical expenses", emp="NGO", marital="SINGLE"), "CONTRACT_PREPARATION"),
         ("sales", "PL-STD", person("Karim Aziz", "900100219", "1991-06-18", "Ministry of Finance", "Auditor", 2600, "2016-10-01", 18000, 60, "Home furniture"), "DRAFT"),
     ]
-    for who, product, data, stage in plan:
-        app = d.to_stage(who, product, data, stage)
+    hr = ("Re: Employment and salary confirmation", "HR Department <hr@employer.example>",
+          "Dear Credit Department,\n\nWe confirm that the employee holds a permanent contract with us and that the "
+          "monthly net salary stated in the application is correct. We will honour the salary assignment letter once "
+          "signed.\n\nKind regards,\nHuman Resources", "Employer confirms permanent contract and salary", "Salary letter")
+    rm_note = ("Customer visit - additional income", "Relationship Manager <rm@yourbank.example>",
+               "Met the customer at the branch today. He also receives a monthly rental income of about 600 from an "
+               "apartment he owns; lease contract to follow. He asked for the full amount to settle a car loan at "
+               "another bank.", "Additional rental income not in the application")
+    plan += [
+        ("rm", "PL-STD", person("Rami Darwish", "900100221", "1982-08-14", "Ministry of Interior", "Senior Officer", 3400, "2006-04-01", 80000, 84, "Settle external car loan", obligations=250),
+         "PENDING_APPROVAL", {"emails": [hr, rm_note], "decide_exceptions": False,
+                              "exception_note": "Twenty years of public service; employer confirms permanent contract and salary by e-mail. The facility consolidates an external car loan, so total obligations fall after disbursement."}),
+        ("sales", "PL-STD", person("Nour Fares", "900100223", "1987-01-25", "Retail Stores Ltd.", "Store Supervisor", 1300, "2019-06-01", 24000, 60, "Furniture", emp="PRIVATE_SECTOR", obligations=380), "DECLINE",
+         {"decline": "Repayment capacity is insufficient: the debt burden ratio at the requested terms exceeds the policy limit and the customer has no domiciled salary."}),
+        ("sales", "PL-STD", person("Hala Yousef", "900100225", "1989-09-12", "Central Statistics Bureau", "Data Analyst", 2300, "2014-02-01", 16000, 60, "Home appliances", marital="SINGLE"), "UNDER_ANALYSIS_WITH_STUDY",
+         {"emails": [hr]}),
+    ]
+    for i, (name, nid, emp) in enumerate([("Tariq Bishara", "900100302", "Ministry of Justice"), ("Dana Hourani", "900100229", "Public Transport Authority"),
+                                          ("Fadi Jaber", "900100231", "National Library"), ("Reem Khoury", "900100305", "Ministry of Agriculture"),
+                                          ("Ziad Qasem", "900100310", "Civil Defence")]):
+        plan.append(("rm", "PL-STD", person(name, nid, "1986-05-10", emp, "Officer", 2200 + i * 150, "2010-01-01", 10000 + i * 2500, 48, "Personal needs"), "EXECUTED",
+                     {"disbursed_days_ago": 60 + i * 55}))
+    for row in plan:
+        who, product, data, stage = row[:4]
+        opts = row[4] if len(row) > 4 else {}
+        app = d.to_stage(who, product, data, stage, **opts)
         print(f"{app['reference']}  {data['customer']['full_name']:<16} -> {app['status']}")
 
 

@@ -96,6 +96,39 @@ class CoreBankingClient:
         return {"source": "core_banking:mock", "loan_account_number": f"LN{rng.randint(10**9, 10**10)}",
                 "status": "BOOKED"}
 
+    def loan_status(self, loans: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Repayment status of booked loans. ``loans`` items carry loan_account_number (and, for the
+        simulator, amount, installment, tenor_months and disbursement_date)."""
+        if not self.enabled:
+            raise IntegrationError("Core banking integration is disabled")
+        if self.http:
+            res = self.http.post("/loans/status", {"accounts": [item["loan_account_number"] for item in loans]})
+            return res.get("loans") or []
+        today = date.today()
+        out = []
+        for item in loans:
+            acct = item["loan_account_number"]
+            rng = _rng(f"perf:{acct}")
+            dpd = rng.choices([0, rng.randint(1, 30), rng.randint(31, 60), rng.randint(61, 90), rng.randint(91, 240)],
+                              weights=[62, 16, 9, 5, 8])[0]
+            installment = float(item.get("installment") or 0)
+            amount, tenor = float(item.get("amount") or 0), int(item.get("tenor_months") or 1)
+            try:
+                start = date.fromisoformat(str(item.get("disbursement_date"))[:10])
+            except ValueError:
+                start = today
+            dpd = min(dpd, max(0, (today - start).days - 30))  # the first installment falls due after a month
+            paid = max(0, min(tenor, (today.year - start.year) * 12 + today.month - start.month - (dpd + 29) // 30))
+            outstanding = round(max(0.0, amount * (1 - paid / tenor)), 2)
+            overdue_n = (dpd + 29) // 30
+            out.append({"loan_account_number": acct, "status": "PAST_DUE" if dpd else "CURRENT",
+                        "days_past_due": dpd, "outstanding_balance": outstanding,
+                        "overdue_amount": round(installment * overdue_n, 2), "installments_overdue": overdue_n,
+                        "last_payment_date": None if dpd > 60 else (today.replace(day=1)).isoformat(),
+                        "next_due_date": today.replace(day=min(28, start.day)).isoformat(),
+                        "as_of": today.isoformat()})
+        return out
+
     def test(self) -> str:
         if self.http:
             self.http.get("/health")

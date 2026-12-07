@@ -20,7 +20,8 @@ from sqlalchemy.orm import Session
 
 from app.core.database import utcnow
 from app.core.security import ORIGINATOR_ROLES, Role
-from app.models import LoanApplication, User, WorkflowEvent
+from app.models import CreditException, LoanApplication, User, WorkflowEvent
+from app.services import exceptions as exc_svc
 from app.services.audit import audit, notify_role, notify_users
 from app.services.calculators import compute_metrics
 from app.services.policy_engine import build_context, evaluate_rules
@@ -125,9 +126,9 @@ def available_actions(app: LoanApplication, user: User, wf: dict[str, Any] | Non
     return out
 
 
-def queue_filter(user: User):
+def queue_filter(user: User, exception_role: str | None = None):
     """SQLAlchemy condition for the user's work queue."""
-    from sqlalchemy import and_, false, or_
+    from sqlalchemy import and_, exists, false, or_
 
     conds = []
     if user.has_role(*ORIGINATOR_ROLES):
@@ -144,6 +145,10 @@ def queue_filter(user: User):
         conds.append(LoanApplication.status == "PENDING_QC")
     if user.has_role(Role.OPERATIONS):
         conds.append(LoanApplication.status == "PENDING_EXECUTION")
+    if exception_role and user.has_role(exception_role):
+        conds.append(and_(LoanApplication.status.in_(["UNDER_ANALYSIS", "PENDING_APPROVAL"]),
+                          exists().where(CreditException.application_id == LoanApplication.id,
+                                         CreditException.status == "PENDING")))
     return or_(*conds) if conds else false()
 
 
@@ -260,10 +265,22 @@ def perform(db: Session, app: LoanApplication, action: str, user: User, payload:
         cfg = (app.product_snapshot or {}).get("config") or {}
         ctx = build_context(app, get_setting(db, "institution"), terms)
         rules = evaluate_rules(ctx, cfg)
+        if rec != "DECLINE":
+            cov = exc_svc.coverage(app, rules)
+            if cov["rejected"]:
+                raise WorkflowError("The exception authority rejected the exception for: " +
+                                    ", ".join(r["description"] for r in cov["rejected"]) +
+                                    ". Change the terms so the rule passes, or recommend a decline.")
+            if cov["uncovered"]:
+                raise WorkflowError("The proposed terms breach hard policy limits. Request an exception for: " +
+                                    ", ".join(r["description"] for r in cov["uncovered"]))
+        open_exc = [e for e in app.exceptions if e.status in exc_svc.OPEN]
+        embedded = [m.id for m in app.emails if m.include_in_study]
         app.analyst_review = {
             "recommendation": rec, "comments": comments, "proposed_terms": terms,
             "conditions": [c.strip() for c in payload.get("conditions") or [] if c and c.strip()],
-            "policy_exceptions": [c.strip() for c in payload.get("policy_exceptions") or [] if c and c.strip()],
+            "policy_exceptions": [e.title for e in open_exc], "exception_ids": [e.id for e in open_exc],
+            "embedded_email_ids": embedded,
             "ai_agreement": payload.get("ai_agreement"), "metrics_at_terms": ctx["metrics"],
             "rule_results_at_terms": rules, "analyst_id": user.id, "analyst_name": user.full_name,
             "submitted_at": utcnow().isoformat(),
@@ -282,14 +299,32 @@ def perform(db: Session, app: LoanApplication, action: str, user: User, payload:
             conditions = review.get("conditions") or []
         ctx = build_context(app, get_setting(db, "institution"), terms)
         rules = evaluate_rules(ctx, (app.product_snapshot or {}).get("config") or {})
-        breaches = [r for r in rules if r["status"] == "FAIL" and r["severity"] == "HARD"]
-        if breaches and not payload.get("exceptions_acknowledged"):
-            raise WorkflowError("The approved terms breach hard policy limits (" +
-                                ", ".join(r["description"] for r in breaches) +
-                                "). Acknowledge the policy exceptions to approve.")
+        cov = exc_svc.coverage(app, rules)
+        authority = exc_svc.authority_role(db)
+        if cov["pending"]:
+            raise WorkflowError(f"{len(cov['pending'])} policy exception(s) are awaiting a decision by the "
+                                f"{authority.replace('_', ' ').title()}")
+        if cov["rejected"]:
+            raise WorkflowError("The exception for " + ", ".join(r["description"] for r in cov["rejected"]) +
+                                " was rejected. Change the terms, send the file back to the analyst or decline.")
+        if cov["uncovered"]:
+            if not user.has_role(authority):
+                raise WorkflowError("The approved terms breach hard policy limits (" +
+                                    ", ".join(r["description"] for r in cov["uncovered"]) +
+                                    "). Send the file back to the analyst to request an exception.")
+            if not payload.get("exceptions_acknowledged"):
+                raise WorkflowError("The approved terms breach hard policy limits (" +
+                                    ", ".join(r["description"] for r in cov["uncovered"]) +
+                                    "). Grant the policy exceptions to approve.")
+            exc_svc.grant_at_approval(db, app, user, rules, notes)
+        approved_exc = [e for e in app.exceptions if e.status == "APPROVED"]
+        conditions = [c.strip() for c in conditions if c and c.strip()]
+        for e in approved_exc:
+            conditions += [c for c in e.decision_conditions or [] if c not in conditions]
         app.approval = {
-            "decision": "APPROVED", "terms": terms, "conditions": [c.strip() for c in conditions if c and c.strip()],
-            "comments": notes, "exceptions": [r["description"] for r in breaches],
+            "decision": "APPROVED", "terms": terms, "conditions": conditions,
+            "comments": notes, "exceptions": [e.title for e in approved_exc],
+            "exception_ids": [e.id for e in approved_exc],
             "approved_by_id": user.id, "approved_by_name": user.full_name, "approver_role": app.approver_role,
             "approved_at": utcnow().isoformat(),
         }
@@ -308,6 +343,7 @@ def perform(db: Session, app: LoanApplication, action: str, user: User, payload:
                         "approved_by_name": user.full_name, "approver_role": app.approver_role,
                         "approved_at": utcnow().isoformat()}
         app.decided_at = utcnow()
+        _lapse_exceptions(app, "Application declined")
         _move(app, "REJECTED")
         notify_users(db, [app.created_by], f"Application {app.reference} declined", notes or "", _link(app))
 
@@ -401,12 +437,19 @@ def perform(db: Session, app: LoanApplication, action: str, user: User, payload:
         notify_role(db, Role.CREDIT_QC, f"Operations returned {app.reference} to QC", notes or "", _link(app))
 
     elif action == "cancel":
+        _lapse_exceptions(app, "Application cancelled")
         _move(app, "CANCELLED")
 
     _event(db, app, action, from_status, app.status, user, notes, event_payload or None)
     audit(db, user, f"application.{action}", "application", app.id,
           {"reference": app.reference, "from": from_status, "to": app.status}, ip)
     return jobs
+
+
+def _lapse_exceptions(app: LoanApplication, reason: str) -> None:
+    for e in app.exceptions:
+        if e.status == "PENDING":
+            e.status, e.decision_notes = "WITHDRAWN", reason
 
 
 def _terms(raw: dict[str, Any], app: LoanApplication) -> dict[str, Any]:

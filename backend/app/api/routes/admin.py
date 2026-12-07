@@ -22,6 +22,7 @@ from app.core.security import Role
 from app.integrations.clients import CoreBankingClient, CreditBureauClient
 from app.models import AgentRun, AuditLog, KnowledgeDocument, LoanApplication, Product, User
 from app.services import workflow
+from app.services.exceptions import authority_role
 from app.services.audit import audit
 from app.services.settings_service import (DEFAULT_SETTINGS, INTEGRATION_DEFAULTS, get_integration, get_setting,
                                            integration_public, put_setting, record_integration_test,
@@ -31,7 +32,7 @@ from app.services.storage import StorageError, get_storage, make_key, validate_u
 router = APIRouter()
 admin_only = require_roles(Role.ADMIN)
 
-EDITABLE_SETTINGS = {"institution", "workflow", "rag", "security"}
+EDITABLE_SETTINGS = {"institution", "workflow", "rag", "security", "reporting"}
 
 
 # ---------------------------------------------------------------- public ---
@@ -261,7 +262,7 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(get_current_us
     apps = db.scalars(select(LoanApplication)).all()
     visible = [a for a in apps if workflow.can_view(a, user)]
     by_status = Counter(a.status for a in visible)
-    queue = db.scalars(select(LoanApplication).where(workflow.queue_filter(user))
+    queue = db.scalars(select(LoanApplication).where(workflow.queue_filter(user, authority_role(db)))
                        .order_by(LoanApplication.stage_entered_at.asc()).limit(10)).all()
     since = utcnow() - timedelta(days=30)
     recent = [a for a in visible if a.created_at and a.created_at >= since]
@@ -276,7 +277,7 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(get_current_us
         "status_labels": workflow.STATUS_LABELS,
         "stages": workflow.STAGE_ORDER,
         "queue": [application_summary(a, workflow.overdue(db, a)) for a in queue],
-        "queue_count": db.scalar(select(func.count()).select_from(LoanApplication).where(workflow.queue_filter(user))),
+        "queue_count": db.scalar(select(func.count()).select_from(LoanApplication).where(workflow.queue_filter(user, authority_role(db)))),
         "overdue_count": sum(1 for a in visible if workflow.overdue(db, a)),
         "kpis": {
             "pipeline_count": sum(v for k, v in by_status.items() if k not in workflow.FINAL_STATUSES | {"DRAFT"}),

@@ -34,7 +34,7 @@ export default function SettingsPage() {
     <>
       <PageHeader title="System settings" subtitle="Institution profile, workflow rules, approval authority, retrieval tuning and security policy." />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
-      <Tabs tabs={[{ key: "institution", label: "Institution" }, { key: "workflow", label: "Workflow & approvals" }, { key: "rag", label: "Retrieval" }, { key: "security", label: "Security" }, { key: "system", label: "System" }]} active={tab} onChange={setTab} />
+      <Tabs tabs={[{ key: "institution", label: "Institution" }, { key: "workflow", label: "Workflow & approvals" }, { key: "reporting", label: "Reporting" }, { key: "rag", label: "Retrieval" }, { key: "security", label: "Security" }, { key: "system", label: "System" }]} active={tab} onChange={setTab} />
       <div className="mt-5">
         {tab === "institution" && (
           <Panel title="Institution profile" actions={<Button busy={busy} onClick={() => save("institution")}>Save</Button>}>
@@ -76,6 +76,7 @@ export default function SettingsPage() {
               <div className="grid gap-4 md:grid-cols-2">
                 {text("workflow", "reference_prefix", "Application reference prefix", "e.g. LN gives LN-2026-000123")}
                 {num("workflow", "max_qc_returns_before_escalation", "QC returns before escalation", "The Head of Credit is notified after this many returns")}
+                <Field label="Policy exceptions are decided by" hint="Analysts request exceptions; this role approves or rejects them. Usually the Chief Credit Officer."><Select value={wf.exception_approver_role || "CHIEF_CREDIT_OFFICER"} options={roles} onChange={(e) => set("workflow", "exception_approver_role", e.target.value)} /></Field>
               </div>
               <div className="mt-4 space-y-3">
                 <Toggle checked={wf.require_signed_contracts_for_qc} onChange={(v) => set("workflow", "require_signed_contracts_for_qc", v)} label="Signed copies of all contracts are required before sending to QC" />
@@ -84,6 +85,15 @@ export default function SettingsPage() {
               </div>
             </Panel>
           </div>
+        )}
+        {tab === "reporting" && s.reporting && (
+          <Panel title="Reporting" actions={<Button busy={busy} onClick={() => save("reporting")}>Save</Button>}>
+            <p className="mb-4 max-w-3xl text-ink-soft">Late loans are grouped by days past due. Enter the upper bound of each band; anything above the last bound falls in the final band. Repayment status comes from the core banking integration.</p>
+            <div className="grid gap-4 md:grid-cols-3">
+              <Field label="Days-past-due bands" hint="Comma separated, e.g. 30, 60, 90"><Input value={(s.reporting.dpd_buckets || []).join(", ")} onChange={(e) => set("reporting", "dpd_buckets", e.target.value.split(",").map((x) => Number(x.trim())).filter((x) => x > 0))} /></Field>
+              {num("reporting", "performance_max_age_hours", "Refresh repayment status after (hours)", "Opening the reports refreshes data older than this")}
+            </div>
+          </Panel>
         )}
         {tab === "rag" && (
           <Panel title="Retrieval tuning" actions={<Button busy={busy} onClick={() => save("rag")}>Save</Button>}>

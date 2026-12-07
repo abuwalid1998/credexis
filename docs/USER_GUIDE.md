@@ -13,9 +13,10 @@ This guide explains how each role uses Credexis. Find your role in the contents 
 5. [Chief Credit Officer and other approvers](#5-chief-credit-officer-and-other-approvers)
 6. [Credit Quality Control](#6-credit-quality-control)
 7. [Operations](#7-operations)
-8. [Administrator](#8-administrator)
-9. [Auditor](#9-auditor)
-10. [Reference: statuses, rules and expressions](#10-reference)
+8. [Reports](#8-reports)
+9. [Administrator](#9-administrator)
+10. [Auditor](#10-auditor)
+11. [Reference: statuses, rules and expressions](#11-reference)
 
 ---
 
@@ -152,12 +153,35 @@ You analyse the applications assigned to you and recommend a decision.
    - Choose the **recommendation**: approve, approve with conditions, or decline.
    - Set the **proposed amount, tenor and rate**. The panel on the right recalculates the installment, DBR and LTV and lists any hard limit breached.
    - Edit the **conditions**, one per line. They start from the AI's suggestions.
-   - List any **policy exceptions** you are asking for, with the justification. Breached hard limits must be listed here.
+   - Under **Policy exceptions**, request an exception for every hard limit the proposed terms breach (see below).
+   - Under **Correspondence**, embed the e-mails that support your study (see below).
    - Write your **comments**: your own assessment of repayment capacity, risks and mitigants.
    - Say whether you **agree with the AI overview**. Your answer is used to measure AI quality.
 5. Select **Save draft** to continue later, or **Submit recommendation**. Credexis routes the file to the approver named by the approval authority matrix for the proposed amount.
 
 If the file lacks information, select **Return to originator** with notes. If the approver sends it back to you, their notes are in *History* and you can revise and resubmit.
+
+### Requesting policy exceptions
+
+Exceptions are granted by the **exception authority**: the Chief Credit Officer unless your administrator has named another role.
+
+1. The **Policy exceptions** panel lists every hard limit the proposed terms breach, with the actual value and the limit. Select **Request exception** next to a breach, or **Request other exception** for a deviation the rules do not catch, such as a missing document or a pricing concession.
+2. For a breach, Credexis fills in the exception, the policy requirement and the actual value. For another exception, name it and choose the category (policy, pricing, documentation or other). Write your **justification** (at least 20 characters) and any **mitigants**, and tick the embedded e-mails that support the request.
+3. Select **Send to Chief Credit Officer** (or the role your administrator named). The exception authority is notified and sees the file in *Your queue*, even while it is still with you.
+4. Each request shows its status: *Pending*, *Approved* (with any conditions the authority attached), *Rejected* (with the reason) or *Withdrawn*. You can **Withdraw** a pending request and request it again with a better case.
+
+You cannot submit an approve recommendation while a breach has no exception request or an exception was rejected: change the terms, withdraw and re-request, or recommend a decline. Pending requests can travel with the recommendation; the file cannot be approved until they are decided.
+
+### Embedding e-mails in the study
+
+Correspondence with the customer, the branch or other departments can be part of the credit study.
+
+- Select **Add .eml or .msg** and choose a message saved from Outlook or any mail client. Credexis reads the sender, recipients, date, subject and text, keeps the original file in the *Correspondence* document category, and stores attachments of allowed types as documents. Attachments of other types are listed but not stored.
+- Or select **Paste** and paste the message text with its subject and sender, then select **Add to study**.
+- Expand an e-mail to read it, open its attachments or download the original. Fill in **Why it matters** (shown to the approver above the message), and use **Include in the credit study** to choose whether it is part of the study the approver sees.
+- **Delete** removes the e-mail and its stored files. An e-mail that supports an open exception request cannot be deleted.
+
+E-mail content is shown as plain text; links and images in HTML messages are never loaded.
 
 ---
 
@@ -168,12 +192,21 @@ The approval authority matrix decides who approves, by amount. By default the Ch
 1. Open the application from *Your queue* (status *Pending final approval*).
 2. Read the analyst's recommendation on **Analysis and decision**, the **AI credit overview** and the documents.
 3. Select one of:
-   - **Approve**: confirm or change the final terms and conditions. If the terms breach a hard limit, tick the box acknowledging the policy exceptions.
+   - **Approve**: confirm or change the final terms and conditions. The dialog lists the approved exceptions; their conditions are added to the approval conditions. If the final terms breach a hard limit that has no approved exception, only the exception authority can approve, by ticking the box that grants these exceptions; anyone else must send the file back to the analyst to request them.
    - **Decline**: notes are required. The originator is notified.
    - **Send back to analyst**: notes are required.
    - **Return to originator**: notes are required.
 
 On approval the **Contract Agent** prepares the contracts and the originator is notified.
+
+### Deciding policy exceptions
+
+If you are the exception authority (the Chief Credit Officer by default), files with pending exception requests appear in *Your queue* as soon as the analyst requests them, and the *Analysis and decision* tab shows a badge with the number pending.
+
+1. Open the **Policy exceptions** panel. Each request shows the breach, the policy requirement and actual value, the analyst's justification and mitigants, and the e-mails offered as support.
+2. Select **Approve** and add any conditions (one per line), or **Reject** with a reason. The analyst is notified.
+
+A file cannot be approved while an exception is pending or rejected. When a file is declined or cancelled, pending requests are withdrawn automatically. Approved exceptions are checked again by the QC Agent before disbursement.
 
 ---
 
@@ -200,7 +233,28 @@ Select **Re-run pre-check** after the originator replaces documents, if needed.
 
 ---
 
-## 8. Administrator
+## 8. Reports
+
+**Reports** is available to administrators, auditors, the Head of Credit, the Chief Credit Officer, Credit QC and Operations.
+
+Choose a **period** (last 30 or 90 days, month to date, year to date, last 12 months, all time or custom dates), a **product** and a **branch**. The filters apply to every report.
+
+| Report | What it lists |
+|---|---|
+| **Overview** | Totals for the period: applications, approved and declined (count and amount), approval rate, average decision time, loans past due and amount overdue, files over their service level and pending exceptions. Charts show decisions by month and loans by days past due; select a tile, a bar or a band to open the detailed report. The **Table** button shows the monthly figures as a table. |
+| **Approved** | Every approved application with the requested and approved terms, the approver, approval date, exceptions granted and current status. |
+| **Declined** | Every declined application with the stage it was declined at, who declined it and the reason. |
+| **Past due** | Disbursed loans that are late, with days past due, overdue amount, installments overdue, outstanding balance and last payment. Filter by band (for example *31-60 days*) or include loans that are current. |
+| **Delayed in process** | Open applications that have been at their current stage longer than its service level, with the stage, the person or role it is waiting on and the hours over. |
+| **Exceptions** | Every exception request with its status, who requested and decided it, and the conditions attached. |
+
+Every report can be downloaded with **Export CSV**; exports are recorded in the audit trail.
+
+Repayment status comes from core banking. Credexis refreshes it in the background when it is older than the age your administrator sets; the line under the filters shows when it was last refreshed. The Head of Credit, the Chief Credit Officer, Operations and administrators can select **Refresh from core banking**.
+
+---
+
+## 9. Administrator
 
 ### Users and roles
 
@@ -227,20 +281,21 @@ Each agent has an **Enabled** switch, a **model**, an **effort** level (higher r
 ### System settings
 
 - **Institution**: names, licence, address, currencies, time zone, brand colour and logo. Contracts can use these as `bank.*`.
-- **Workflow & approvals**: approval authority tiers (the last must be unlimited), service levels in hours per stage, the reference prefix, and these rules: signed contracts required before QC, AI overview required before assignment, originators allowed to cancel, and the number of QC returns before the Head of Credit is alerted.
+- **Workflow & approvals**: approval authority tiers (the last must be unlimited), service levels in hours per stage, the reference prefix, the role that decides **policy exceptions** (the Chief Credit Officer by default), and these rules: signed contracts required before QC, AI overview required before assignment, originators allowed to cancel, and the number of QC returns before the Head of Credit is alerted.
+- **Reporting**: the days-past-due bands used by the past-due report (by default 30, 60 and 90 days, giving 1-30, 31-60, 61-90 and 91+) and how old repayment data may be before it is refreshed.
 - **Retrieval**: passage size, overlap, passages per search and minimum relevance.
 - **Security**: password length, failed sign-ins before lockout and lockout duration.
 - **System**: version, database, job mode and counts.
 
 ---
 
-## 9. Auditor
+## 10. Auditor
 
 Auditors can open every application, product and template without changing anything. **Audit trail** lists every sign-in, configuration change, workflow action and document event with the user, time and IP address; filter by action (for example `workflow.` or `product.`) or by user, and select an entry to see its details. Each application's **History** tab lists its workflow events and every AI agent run with the tools the agent called.
 
 ---
 
-## 10. Reference
+## 11. Reference
 
 ### Application statuses
 

@@ -6,7 +6,7 @@ All integrations are configured by an administrator under **Administration > Int
 |---|---|---|
 | Large Language Model | Anthropic Claude, OpenAI-compatible, Deterministic | The four AI agents |
 | Embeddings | Built-in local model, OpenAI-compatible | Indexing and searching the credit policy library |
-| Core banking | Simulated, REST adapter | Customer exposure; booking the loan at execution |
+| Core banking | Simulated, REST adapter | Customer exposure; booking the loan at execution; repayment status for the past-due report |
 | Credit bureau | Simulated, REST adapter | Credit report for the overview and policy rules |
 | E-mail (SMTP) | Off, SMTP | Workflow e-mails in addition to in-app notifications |
 | Document storage | Local volume, S3-compatible | Documents, templates, generated contracts, logo |
@@ -78,6 +78,36 @@ Amounts are in the application's currency. Response:
 
 `loan_account_number` is required. The whole response is stored with the execution record.
 
+#### `POST /loans/status`
+
+Called by the background job that refreshes repayment status for the past-due report, in batches of up to 200 loans. It runs when the stored status is older than the age set under *System settings, Reporting* (24 hours by default) and when someone selects **Refresh from core banking**. Request:
+
+```json
+{ "accounts": ["LN0012345678", "LN0012345679"] }
+```
+
+Response:
+
+```json
+{
+  "loans": [
+    {
+      "loan_account_number": "LN0012345678",
+      "status": "PAST_DUE",
+      "days_past_due": 42,
+      "outstanding_balance": 16250.40,
+      "overdue_amount": 612.80,
+      "installments_overdue": 2,
+      "last_payment_date": "2026-10-25",
+      "next_due_date": "2026-12-25",
+      "as_of": "2026-12-07"
+    }
+  ]
+}
+```
+
+`loan_account_number` is required. A missing `days_past_due` counts as 0, and a missing `status` becomes `PAST_DUE` or `CURRENT` from it. The past-due bands are worked out from `days_past_due`. Amounts are in the loan's currency and dates are ISO dates. Accounts missing from the response keep their previous status. If the call fails, the report keeps showing the last good data and says when it was refreshed and that the last refresh failed.
+
 ### Credit bureau
 
 #### `GET /health`
@@ -105,7 +135,7 @@ The fields are available to rules as `bureau.*`, for example `bureau.grade != 'D
 
 ### Simulated mode
 
-The simulated connectors return realistic, deterministic data derived from the national ID, so demos and tests are repeatable. Never use simulated mode with real customers.
+The simulated connectors return realistic, deterministic data derived from the national ID, so demos and tests are repeatable. Simulated repayment status is derived from the loan account number: about six loans in ten are current and the rest are spread across the past-due bands, never more days past due than the loan's age allows. Never use simulated mode with real customers.
 
 ## Large language model
 

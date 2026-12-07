@@ -37,6 +37,10 @@ def _job(name: str, *args):
             agents.run_qc_precheck(db, args[0])
         elif name == "index_document":
             rag.index_document(db, args[0])
+        elif name == "loan_performance":
+            from app.services.reports import refresh_performance
+
+            refresh_performance(db)
         else:
             raise ValueError(f"Unknown job {name}")
     except Exception:  # noqa: BLE001

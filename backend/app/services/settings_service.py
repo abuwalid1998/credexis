@@ -55,6 +55,14 @@ DEFAULT_SETTINGS: dict[str, dict[str, Any]] = {
         "require_ai_overview_before_assignment": False,
         "allow_originator_cancel": True,
         "max_qc_returns_before_escalation": 3,
+        # Role that approves or rejects policy exceptions requested by credit analysts.
+        "exception_approver_role": "CHIEF_CREDIT_OFFICER",
+    },
+    "reporting": {
+        # Upper bounds (days past due) of the arrears buckets; anything above the last is the final bucket.
+        "dpd_buckets": [30, 60, 90],
+        # Repayment status older than this is refreshed from core banking when a report is opened.
+        "performance_max_age_hours": 24,
     },
     "agents": {
         "credit_overview": {

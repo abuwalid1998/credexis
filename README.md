@@ -41,8 +41,8 @@ Credexis runs the full retail lending journey, from the branch to disbursement, 
 |---|---|---|
 | **Submit** | Relationship Manager, Customer Care, Sales | The **Credit Overview Agent** pulls the bureau report and existing exposure, runs the product's policy rules, searches the credit policy library and writes a cited credit memo. |
 | **Assign** | Head of Credit | The memo, risk rating and policy breaches are ready before anyone opens the file. |
-| **Analyse** | Credit Analyst | The analyst starts from the memo, adjusts the terms with live affordability, and records whether they agree with the AI. |
-| **Approve** | Chief Credit Officer, or whoever the approval authority matrix names for the amount | Hard-limit breaches must be acknowledged as policy exceptions. |
+| **Analyse** | Credit Analyst | The analyst starts from the memo, adjusts the terms with live affordability, requests policy exceptions, embeds supporting e-mails and records whether they agree with the AI. |
+| **Approve** | Chief Credit Officer, or whoever the approval authority matrix names for the amount | Every hard-limit breach needs an exception approved by the Chief Credit Officer (or the role the bank names). |
 | **Sign contracts** | Originator with the customer | The **Contract Agent** drafts the special-conditions clause and fills the product's PDF contracts with the approved terms. |
 | **Quality control** | Credit QC | The **QC Agent** checks every approval condition against the uploaded evidence, verifies signed contracts and mandatory documents, and pre-marks the product's QC checklist. QC clears the file or returns it with notes. |
 | **Execute** | Operations | The loan is booked in core banking and the disbursement and repayment schedule are recorded. |
@@ -56,6 +56,9 @@ Credexis runs the full retail lending journey, from the branch to disbursement, 
 - **Fillable PDF contracts.** Upload any AcroForm PDF; fields named like `customer__full_name` map themselves, and anything else can be mapped with an expression.
 - **Runs with or without an LLM.** Anthropic Claude in the cloud, any OpenAI-compatible endpoint on-premise (vLLM, Ollama), or a deterministic mode that makes no external calls at all. If the model is unavailable, the agents fall back to the deterministic engine and say so.
 - **Built for a bank's infrastructure.** PostgreSQL with pgvector, Redis and Celery workers, local or S3-compatible document storage, encrypted integration secrets, account lockout, a full audit trail and Docker images that run as non-root.
+- **Exceptions with a paper trail.** Analysts request an exception for each breached limit with a justification, mitigants and supporting e-mails; the Chief Credit Officer approves with conditions or rejects. Nothing is approved while an exception is pending or rejected.
+- **E-mails inside the credit study.** Upload Outlook `.msg` or `.eml` files, or paste a message: sender, date, text and attachments are filed with the application and shown to the approver as plain text.
+- **Reports for credit management.** Approved, declined, past-due (by days-past-due band, from core banking), delayed-in-process and exceptions reports, filtered by period, product and branch, with audited CSV export.
 - **Retail first.** The data model and workflow are built for retail lending. Corporate lending is on the roadmap.
 
 ## Quick start
@@ -113,6 +116,7 @@ The stack starts in deterministic mode. To switch the agents to Claude, sign in 
 | ![Contracts](docs/assets/screenshots/contracts.png) **Contracts.** Filled PDFs and AI-drafted special conditions, ready to sign. | ![Quality control](docs/assets/screenshots/quality-control.png) **Quality control.** The QC Agent's pre-check, with evidence links. |
 | ![Product rules](docs/assets/screenshots/product-rules.png) **Product configuration.** Rules in a sandboxed expression language. | ![Template mapping](docs/assets/screenshots/contract-template-mapping.png) **Contract templates.** Map PDF form fields to application data. |
 | ![Policy library](docs/assets/screenshots/policy-library.png) **Credit policy library.** The documents the agents retrieve and cite. | ![AI agents](docs/assets/screenshots/ai-agents.png) **AI agents.** Model, effort and instructions per agent. |
+| ![Policy exceptions](docs/assets/screenshots/policy-exceptions.png) **Policy exceptions.** Requested by the analyst, decided by the Chief Credit Officer, with the e-mails behind them. | ![Reports](docs/assets/screenshots/reports.png) **Reports.** Decisions, arrears, delays and exceptions, with CSV export. |
 
 ## Architecture
 

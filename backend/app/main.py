@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.api.routes import admin, applications, auth_users, library, products
+from app.api.routes import admin, applications, auth_users, credit_study, library, products, reports
 from app.core.config import settings
 from app.core.database import engine
 
@@ -55,7 +55,7 @@ async def request_context(request: Request, call_next):
     return response
 
 
-for module in (auth_users, products, applications, library, admin):
+for module in (auth_users, products, applications, credit_study, reports, library, admin):
     app.include_router(module.router, prefix=settings.api_prefix)
 
 

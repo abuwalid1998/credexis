@@ -545,12 +545,20 @@ def run_qc_precheck(db: Session, application_id: int) -> dict[str, Any]:
                 add("DOCUMENT", d["code"], f"{d['name']} on file", "PASS" if d["provided"] else "FAIL",
                     "" if d["provided"] else "Mandatory document missing.")
 
-        # 3. Policy exceptions acknowledged at approval
+        # 3. Policy exceptions approved by the exception authority
         breaches = [r for r in (app.rule_results or []) if r.get("status") == "FAIL" and r.get("severity") == "HARD"]
-        if breaches:
-            add("POLICY", "EXCEPTIONS", "Policy exceptions approved by the competent authority", "MANUAL",
-                "Hard-limit breaches at analysis: " + "; ".join(r["description"] for r in breaches) +
-                f". Approved by {approval.get('approved_by_name')} ({approval.get('approver_role')}).")
+        granted = {e.rule_code: e for e in app.exceptions if e.status == "APPROVED"}
+        for r in breaches:
+            e = granted.get(r["code"])
+            add("POLICY", f"EXC_{r['code']}", f"Exception approved for: {r['description']}",
+                "PASS" if e else "FAIL",
+                f"Approved by {e.decided_by_name} on {e.decided_at:%Y-%m-%d}." if e and e.decided_at else
+                "No approved exception covers this hard-limit breach.")
+        for e in app.exceptions:
+            if e.status == "APPROVED" and e.rule_code not in {r["code"] for r in breaches}:
+                add("POLICY", f"EXC_{e.id}", f"Exception approved: {e.title}", "PASS",
+                    f"Approved by {e.decided_by_name}" + (f". Conditions: {'; '.join(e.decision_conditions)}"
+                                                          if e.decision_conditions else "."))
 
         # 4. Product QC checklist
         for q in cfg.get("qc_checklist") or []:

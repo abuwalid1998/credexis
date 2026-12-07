@@ -5,6 +5,7 @@ import { api } from "../api";
 import { money } from "../format";
 import { Alert, Badge, Button, Field, Input, Modal, STATUS_TONE, Select, Spinner, Tabs, TextArea, toast } from "../ui";
 import { AiOverviewTab, AnalysisTab, ContractsTab, DocumentsTab, ExecutionTab, HistoryTab, OverviewTab, QcTab, TermsEditor } from "./appTabs";
+import { uncoveredRules } from "./studyPanels";
 
 const TRACK = [
   { key: "DRAFT", label: "Origination" },
@@ -48,7 +49,9 @@ function ActionDialog({ app, action, onClose, onDone }: { app: any; action: any;
     if (a === "assign") api("/users/lookup?role=CREDIT_ANALYST").then(setAnalysts);
     if (a === "approve") {
       const r = app.analyst_review || {};
-      setPayload({ terms: r.proposed_terms, conditions: r.conditions || [], exceptions_acknowledged: false });
+      const extra = (app.exceptions || []).filter((e: any) => e.status === "APPROVED").flatMap((e: any) => e.decision_conditions || []);
+      const base = r.conditions || [];
+      setPayload({ terms: r.proposed_terms, conditions: [...new Set([...base, ...extra])], exceptions_acknowledged: false });
     }
     if (a === "execute") setPayload({ disbursement_date: new Date().toISOString().slice(0, 10), disbursed_amount: app.metrics?.net_disbursement });
   }, [a]);
@@ -61,7 +64,9 @@ function ActionDialog({ app, action, onClose, onDone }: { app: any; action: any;
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   const missingDocs = (app.document_checklist || []).filter((d: any) => d.mandatory && !d.provided && d.stage === "APPLICATION");
-  const breaches = (app.analyst_review?.rule_results_at_terms || []).filter((r: any) => r.status === "FAIL" && r.severity === "HARD");
+  const breaches = uncoveredRules(app, app.analyst_review?.rule_results_at_terms, true);
+  const pendingExc = (app.exceptions || []).filter((e: any) => e.status === "PENDING");
+  const approvedExc = (app.exceptions || []).filter((e: any) => e.status === "APPROVED");
   return (
     <Modal open title={action.label} onClose={onClose} wide={a === "approve"}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant={action.style === "danger" ? "danger" : action.style === "success" ? "success" : "primary"} busy={busy} onClick={run}>{action.label}</Button></>}>
@@ -86,12 +91,14 @@ function ActionDialog({ app, action, onClose, onDone }: { app: any; action: any;
             <Field label="Approval conditions" hint="One per line. These become contract clauses and QC checks.">
               <TextArea rows={5} value={(payload.conditions || []).join("\n")} onChange={(e) => setPayload({ ...payload, conditions: e.target.value.split("\n") })} />
             </Field>
-            {breaches.length > 0 && (
+            {approvedExc.length > 0 && <Alert tone="pass">Exceptions approved by the {app.exception_authority?.label}: {approvedExc.map((e: any) => e.title).join("; ")}.</Alert>}
+            {pendingExc.length > 0 && <Alert tone="caution">{pendingExc.length} exception{pendingExc.length > 1 ? "s are" : " is"} awaiting a decision by the {app.exception_authority?.label}. Decide {pendingExc.length > 1 ? "them" : "it"} in the Analysis and decision tab first.</Alert>}
+            {breaches.length > 0 && pendingExc.length === 0 && (app.can_decide_exceptions ? (
               <label className="flex items-start gap-2.5 rounded-md border border-breach/25 bg-breach-tint p-3 text-breach">
                 <input type="checkbox" className="mt-1" checked={!!payload.exceptions_acknowledged} onChange={(e) => setPayload({ ...payload, exceptions_acknowledged: e.target.checked })} />
-                <span>I approve the following policy exceptions: {breaches.map((b: any) => b.description).join("; ")}.</span>
+                <span>No exception was requested for: {breaches.map((b: any) => b.description).join("; ")}. As {app.exception_authority?.label} I grant these exceptions.</span>
               </label>
-            )}
+            ) : <Alert>The terms breach {breaches.map((b: any) => b.description).join("; ")} without an approved exception. Send the file back to the analyst to request one.</Alert>)}
             <Field label="Approval notes (optional)"><TextArea value={payload.notes || ""} onChange={(e) => setPayload({ ...payload, notes: e.target.value })} /></Field>
           </>
         )}
@@ -140,7 +147,7 @@ export default function ApplicationDetail() {
   const tabs = [
     { key: "overview", label: "Application" },
     { key: "ai", label: <span className="inline-flex items-center gap-1.5">AI credit overview {app.ai_overview_status === "RUNNING" && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brass" />}</span> },
-    { key: "analysis", label: "Analysis and decision" },
+    { key: "analysis", label: <span className="inline-flex items-center gap-1.5">Analysis and decision {(app.exceptions || []).some((e: any) => e.status === "PENDING") && <Badge tone="caution">{app.exceptions.filter((e: any) => e.status === "PENDING").length} exception{app.exceptions.filter((e: any) => e.status === "PENDING").length > 1 ? "s" : ""}</Badge>}</span> },
     { key: "documents", label: `Documents (${app.documents.length})` },
     { key: "contracts", label: "Contracts" },
     { key: "qc", label: "Quality control" },
@@ -182,7 +189,7 @@ export default function ApplicationDetail() {
       <div className="mt-5">
         {tab === "overview" && <OverviewTab app={app} />}
         {tab === "ai" && <AiOverviewTab app={app} reload={load} />}
-        {tab === "analysis" && <AnalysisTab app={app} onDone={setApp} />}
+        {tab === "analysis" && <AnalysisTab app={app} onDone={setApp} reload={load} />}
         {tab === "documents" && <DocumentsTab app={app} reload={load} />}
         {tab === "contracts" && <ContractsTab app={app} reload={load} />}
         {tab === "qc" && <QcTab app={app} setApp={setApp} reload={load} />}

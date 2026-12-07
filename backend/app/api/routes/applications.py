@@ -15,6 +15,7 @@ from app.core.database import get_db, utcnow
 from app.core.security import BACK_OFFICE_ROLES, CREDIT_ROLES, ORIGINATOR_ROLES, Role
 from app.models import AgentRun, ApplicationDocument, GeneratedContract, LoanApplication, Product, User
 from app.services import workflow
+from app.services.exceptions import authority_role
 from app.services.audit import audit
 from app.services.calculators import amortization_schedule
 from app.services.policy_engine import build_context, current_terms, document_checklist, evaluate_rules
@@ -71,7 +72,14 @@ def _detail(db: Session, app: LoanApplication, user: User) -> dict[str, Any]:
         "is_assigned_analyst": app.assigned_analyst_id == user.id,
         "sla_hours": sla, "decided_at": app.decided_at, "executed_at": app.executed_at,
         "current_terms": current_terms(app),
+        **_study_extras(db, app, user),
     }
+
+
+def _study_extras(db: Session, app: LoanApplication, user: User) -> dict[str, Any]:
+    from app.api.routes.credit_study import study_extras
+
+    return study_extras(db, app, user)
 
 
 # ---------------------------------------------------------------- listing ---
@@ -82,7 +90,7 @@ def list_applications(scope: str = "queue", status: str | None = None, product_c
                       user: User = Depends(get_current_user)):
     stmt = select(LoanApplication)
     if scope == "queue":
-        stmt = stmt.where(workflow.queue_filter(user))
+        stmt = stmt.where(workflow.queue_filter(user, authority_role(db)))
     elif scope == "mine":
         stmt = stmt.where(LoanApplication.created_by_id == user.id)
     elif not user.has_role(Role.ADMIN, Role.AUDITOR, *CREDIT_ROLES, *BACK_OFFICE_ROLES):
@@ -281,9 +289,9 @@ def _can_upload(app: LoanApplication, user: User) -> bool:
 
 
 def _store_document(db: Session, app: LoanApplication, user: User, filename: str, data: bytes, doc_type: str,
-                    category: str) -> ApplicationDocument:
+                    category: str, allowed: set[str] | None = None) -> ApplicationDocument:
     try:
-        validate_upload(filename, data)
+        validate_upload(filename, data, allowed)
     except StorageError as exc:
         raise HTTPException(400, str(exc)) from exc
     key = make_key(f"applications/{app.id}/documents", filename)

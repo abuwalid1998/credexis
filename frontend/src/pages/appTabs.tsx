@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Bot, Check, Download, FileText, RefreshCw, Trash2, Upload } from "lucide-react";
 import { api, openFile } from "../api";
 import { useAuth } from "../auth";
-import { date, dateTime, humanize, money, pct } from "../format";
+import { ROLE_LABELS, date, dateTime, humanize, money, pct } from "../format";
 import { Alert, Badge, Button, Empty, Field, Input, KV, Panel, REC_TONE, RULE_TONE, Select, Spinner, TextArea, toast } from "../ui";
+import { CorrespondencePanel, ExceptionsPanel, uncoveredRules } from "./studyPanels";
 
 // ---------------------------------------------------------------- shared ---
 
@@ -188,14 +189,14 @@ export function AiOverviewTab({ app, reload }: { app: any; reload: () => void })
 
 // ---------------------------------------------------------------- analysis ---
 
-export function AnalysisTab({ app, onDone }: { app: any; onDone: (a: any) => void }) {
+export function AnalysisTab({ app, onDone, reload }: { app: any; onDone: (a: any) => void; reload: () => void }) {
   const editable = app.status === "UNDER_ANALYSIS" && app.is_assigned_analyst;
   const r = app.analyst_review || {};
   const ov = app.ai_overview || {};
   const [form, setForm] = useState<any>({
     recommendation: r.recommendation || (ov.recommendation === "DECLINE" ? "DECLINE" : ov.recommendation === "APPROVE" ? "APPROVE" : "APPROVE_WITH_CONDITIONS"),
     proposed_terms: r.proposed_terms || { amount: app.requested_amount, tenor_months: app.tenor_months, interest_rate: app.metrics?.interest_rate },
-    conditions: r.conditions || ov.suggested_conditions || [], policy_exceptions: r.policy_exceptions || [], comments: r.comments || "", ai_agreement: r.ai_agreement || "AGREE",
+    conditions: r.conditions || ov.suggested_conditions || [], comments: r.comments || "", ai_agreement: r.ai_agreement || "AGREE",
   });
   const [calc, setCalc] = useState<any>(null);
   const [busy, setBusy] = useState(false);
@@ -213,22 +214,36 @@ export function AnalysisTab({ app, onDone }: { app: any; onDone: (a: any) => voi
     catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
 
+  const extras = (rules?: any[]) => (
+    <>
+      <ExceptionsPanel app={app} rules={rules} reload={reload} />
+      <CorrespondencePanel app={app} reload={reload} />
+    </>
+  );
   if (!editable && (!r.recommendation || r.draft)) {
-    return <Empty title="No recommendation yet">{app.status === "UNDER_ANALYSIS" ? `${app.assigned_analyst?.full_name || "The assigned analyst"} is analysing this application.` : "The analyst's recommendation appears here once submitted."}</Empty>;
+    return (
+      <div className="space-y-5">
+        <Empty title="No recommendation yet">{app.status === "UNDER_ANALYSIS" ? `${app.assigned_analyst?.full_name || "The assigned analyst"} is analysing this application.` : "The analyst's recommendation appears here once submitted."}</Empty>
+        {extras()}
+      </div>
+    );
   }
   if (!editable) {
     const ap = app.approval;
+    const decideFirst = app.can_decide_exceptions && (app.exceptions || []).some((e: any) => e.status === "PENDING");
     return (
+      <div className="space-y-5">
+      {decideFirst && <ExceptionsPanel app={app} reload={reload} />}
       <div className="grid gap-5 xl:grid-cols-2">
         <Panel title={`Analyst recommendation by ${r.analyst_name}`} actions={<Badge tone={REC_TONE[r.recommendation]}>{humanize(r.recommendation)}</Badge>}>
           <p className="memo">{r.comments}</p>
           <div className="mt-4"><KV items={[["Proposed amount", money(r.proposed_terms?.amount, app.currency)], ["Tenor", `${r.proposed_terms?.tenor_months} months`], ["Rate", `${r.proposed_terms?.interest_rate}%`]]} /></div>
           {r.conditions?.length > 0 && <><h4 className="mt-4 text-[13px] font-semibold">Conditions</h4><ul className="mt-1 list-disc pl-5">{r.conditions.map((c: string, i: number) => <li key={i}>{c}</li>)}</ul></>}
-          {r.policy_exceptions?.length > 0 && <><h4 className="mt-4 text-[13px] font-semibold text-breach">Policy exceptions requested</h4><ul className="mt-1 list-disc pl-5">{r.policy_exceptions.map((c: string, i: number) => <li key={i}>{c}</li>)}</ul></>}
+          {r.policy_exceptions?.length > 0 && !app.exceptions?.length && <><h4 className="mt-4 text-[13px] font-semibold text-breach">Policy exceptions requested</h4><ul className="mt-1 list-disc pl-5">{r.policy_exceptions.map((c: string, i: number) => <li key={i}>{c}</li>)}</ul></>}
           <p className="mt-4 text-[12.5px] text-ink-soft">Submitted {dateTime(r.submitted_at)}. Agreement with AI overview: {humanize(r.ai_agreement)}.</p>
         </Panel>
         <Panel title="Decision">
-          {!ap ? <p className="text-ink-soft">Awaiting decision by the {humanize(app.approver_role)}.</p> : (
+          {!ap ? <p className="text-ink-soft">Awaiting decision by the {ROLE_LABELS[app.approver_role] || humanize(app.approver_role)}.</p> : (
             <>
               <div className="mb-3 flex items-center gap-2"><Badge tone={ap.decision === "APPROVED" ? "pass" : "breach"}>{humanize(ap.decision)}</Badge><span className="text-ink-soft">by {ap.approved_by_name} on {dateTime(ap.approved_at)}</span></div>
               {ap.terms && <KV items={[["Approved amount", money(ap.terms.amount, app.currency)], ["Tenor", `${ap.terms.tenor_months} months`], ["Rate", `${ap.terms.interest_rate}%`]]} />}
@@ -240,6 +255,8 @@ export function AnalysisTab({ app, onDone }: { app: any; onDone: (a: any) => voi
           <div className="mt-5 border-t border-line pt-4"><h4 className="mb-2 text-[13px] font-semibold">Policy checks at proposed terms</h4><RulesTable rules={r.rule_results_at_terms} /></div>
         </Panel>
       </div>
+      {decideFirst ? <CorrespondencePanel app={app} reload={reload} /> : extras()}
+      </div>
     );
   }
 
@@ -247,6 +264,7 @@ export function AnalysisTab({ app, onDone }: { app: any; onDone: (a: any) => voi
   const breaches = (calc?.rules || []).filter((x: any) => x.status === "FAIL" && x.severity === "HARD");
   return (
     <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
+      <div className="min-w-0 space-y-5">
       <Panel title="Your recommendation">
         {error && <div className="mb-4"><Alert>{error}</Alert></div>}
         <div className="space-y-5">
@@ -256,18 +274,19 @@ export function AnalysisTab({ app, onDone }: { app: any; onDone: (a: any) => voi
           </div>
           <TermsEditor terms={form.proposed_terms} currency={app.currency} onChange={(t) => setForm({ ...form, proposed_terms: t })} />
           <Field label="Conditions" hint="One per line. Pre-filled from the AI suggestions; edit freely."><TextArea rows={5} value={form.conditions.join("\n")} onChange={(e) => setForm({ ...form, conditions: e.target.value.split("\n") })} /></Field>
-          <Field label="Policy exceptions requested" hint="One per line, with the justification"><TextArea rows={2} value={form.policy_exceptions.join("\n")} onChange={(e) => setForm({ ...form, policy_exceptions: e.target.value.split("\n") })} /></Field>
           <Field label="Analyst comments" hint="Your assessment of repayment capacity, risks and mitigants (at least 20 characters)"><TextArea rows={7} value={form.comments} onChange={(e) => setForm({ ...form, comments: e.target.value })} /></Field>
           <div className="flex gap-2"><Button busy={busy} onClick={submit}>Submit recommendation</Button><Button variant="secondary" onClick={saveDraft}>Save draft</Button></div>
         </div>
       </Panel>
+      {extras(calc?.rules)}
+      </div>
       <aside className="space-y-5 xl:sticky xl:top-20 xl:self-start">
         <Panel title="At proposed terms">
           {!m ? <Spinner /> : <>
             <div className="text-[12.5px] text-ink-soft">Monthly installment</div>
             <div className="text-[26px] font-semibold">{money(m.installment, app.currency)}</div>
             <div className="mt-2 grid grid-cols-2 gap-2 text-[13px]"><span className="text-ink-soft">DBR</span><span className="text-right font-medium">{pct(m.dbr)}</span><span className="text-ink-soft">LTV</span><span className="text-right font-medium">{pct(m.ltv)}</span><span className="text-ink-soft">Disposable</span><span className="text-right font-medium">{money(m.disposable_income)}</span></div>
-            {breaches.length > 0 ? <div className="mt-3"><Alert>{breaches.length} hard limit(s) breached: {breaches.map((b: any) => b.description).join("; ")}. List them as policy exceptions.</Alert></div> : <div className="mt-3"><Badge tone="pass">Within all hard limits</Badge></div>}
+            {breaches.length > 0 ? <div className="mt-3"><Alert>{breaches.length} hard limit(s) breached: {breaches.map((b: any) => b.description).join("; ")}.{uncoveredRules(app, calc?.rules, true).length ? " Request an exception for each one below." : " Each one has an exception request."}</Alert></div> : <div className="mt-3"><Badge tone="pass">Within all hard limits</Badge></div>}
           </>}
         </Panel>
       </aside>

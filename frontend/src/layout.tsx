@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { Bell, BookOpenText, Bot, Boxes, FileSignature, FolderKanban, Gauge, KeyRound, LogOut, Menu, PlugZap, ScrollText, Settings2, Users } from "lucide-react";
+import { Bell, BookOpenText, Bot, Boxes, ChartColumn, FileSignature, FolderKanban, Gauge, KeyRound, LogOut, Menu, PlugZap, ScrollText, Settings2, Users } from "lucide-react";
 import { api } from "./api";
 import { useAuth } from "./auth";
 import { ago } from "./format";
@@ -12,6 +12,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
   { group: "Work", items: [
     { to: "/", label: "Dashboard", icon: Gauge },
     { to: "/applications", label: "Applications", icon: FolderKanban },
+    { to: "/reports", label: "Reports", icon: ChartColumn, roles: ["ADMIN", "AUDITOR", "HEAD_OF_CREDIT", "CHIEF_CREDIT_OFFICER", "CREDIT_QC", "OPERATIONS"] },
   ] },
   { group: "Credit configuration", items: [
     { to: "/products", label: "Loan products", icon: Boxes, roles: ["HEAD_OF_CREDIT", "CHIEF_CREDIT_OFFICER", "ADMIN", "AUDITOR"] },
