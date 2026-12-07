@@ -1,0 +1,39 @@
+# Production overrides:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# - no demo data; production safety checks are enforced at start-up
+# - database and Redis are never published; only the web tier listens, on localhost by default
+# - several API and worker replicas, resource limits and log rotation
+# Put a TLS-terminating reverse proxy or load balancer in front of `web`.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+x-prod-env: &prod-env
+  CREDEXIS_ENVIRONMENT: production
+  CREDEXIS_SEED_DEMO_DATA: "false"
+
+services:
+  db:
+    logging: *logging
+    deploy:
+      resources: { limits: { memory: 2g } }
+  redis:
+    logging: *logging
+  init:
+    environment: *prod-env
+  api:
+    environment: *prod-env
+    logging: *logging
+    deploy:
+      replicas: ${API_REPLICAS:-2}
+      resources: { limits: { memory: 1g } }
+  worker:
+    environment: *prod-env
+    logging: *logging
+    deploy:
+      replicas: ${WORKER_REPLICAS:-2}
+      resources: { limits: { memory: 1g } }
+  web:
+    logging: *logging
+    ports: !override
+      - "${CREDEXIS_BIND:-127.0.0.1}:${CREDEXIS_HTTP_PORT:-8080}:8080"

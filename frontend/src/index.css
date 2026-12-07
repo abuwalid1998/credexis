@@ -1,0 +1,45 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans/700.css";
+@import "@fontsource/source-serif-4/400.css";
+@import "@fontsource/source-serif-4/600.css";
+
+@theme {
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-serif: "Source Serif 4", Georgia, serif;
+
+  --color-ink: #14213d;
+  --color-ink-2: #23345c;
+  --color-ink-soft: #4a5878;
+  --color-paper: #f4f5f7;
+  --color-line: #dfe3ea;
+  --color-seal: #0f766e;
+  --color-seal-dark: #0b5952;
+  --color-seal-tint: #e3f3f1;
+  --color-brass: #b8892b;
+  --color-brass-tint: #faf3e3;
+  --color-breach: #b42318;
+  --color-breach-tint: #fdecea;
+  --color-caution: #b54708;
+  --color-caution-tint: #fef4e6;
+  --color-pass: #067647;
+  --color-pass-tint: #e7f6ee;
+}
+
+html { font-feature-settings: "tnum" 1, "lnum" 1; }
+body { @apply bg-paper text-ink font-sans antialiased; font-size: 14px; line-height: 1.5; }
+
+:focus-visible { outline: 2px solid var(--color-seal); outline-offset: 2px; }
+
+.memo { font-family: var(--font-serif); font-size: 15.5px; line-height: 1.65; color: #1c2538; max-width: 72ch; }
+
+/* AI-authored content carries the brass rule: the one consistent signal that a machine wrote it */
+.ai-authored { border-left: 3px solid var(--color-brass); background: linear-gradient(90deg, var(--color-brass-tint), #fff 40%); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+
+.field-input { @apply w-full rounded-md border border-line bg-white px-3 py-2 text-[14px] text-ink placeholder:text-ink-soft/60 focus:border-seal focus:outline-none focus:ring-2 focus:ring-seal/20 disabled:bg-paper disabled:text-ink-soft; }

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 120" width="520" height="120" role="img" aria-label="Credexis - Agentic Loan Origination">
+  <g transform="translate(8 12) scale(1.5)">
+    <path d="M47.56 16.44 A22 22 0 1 0 47.56 47.56" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
+    <path d="M24.5 33 L30.5 39 L42.5 25.5" fill="none" stroke="#5EC4B6" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="47.56" cy="16.44" r="5.2" fill="#D9AE52"/>
+  </g>
+  <text x="118" y="66" font-family="'IBM Plex Sans','Segoe UI',Helvetica,Arial,sans-serif" font-size="50" font-weight="600" letter-spacing="-1" fill="#FFFFFF">Credexis</text>
+  <text x="120" y="96" font-family="'IBM Plex Sans','Segoe UI',Helvetica,Arial,sans-serif" font-size="17" fill="#AEB8CC">Agentic loan origination for retail banking</text>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Credexis">
+  <path d="M47.56 16.44 A22 22 0 1 0 47.56 47.56" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
+  <path d="M24.5 33 L30.5 39 L42.5 25.5" fill="none" stroke="#5EC4B6" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="47.56" cy="16.44" r="5.2" fill="#D9AE52"/>
+</svg>

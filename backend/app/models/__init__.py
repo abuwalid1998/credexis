@@ -1,0 +1,16 @@
+from app.models.entities import (  # noqa: F401
+    AgentRun,
+    ApplicationDocument,
+    AuditLog,
+    ContractTemplate,
+    GeneratedContract,
+    Integration,
+    KnowledgeChunk,
+    KnowledgeDocument,
+    LoanApplication,
+    Notification,
+    Product,
+    SystemSetting,
+    User,
+    WorkflowEvent,
+)
